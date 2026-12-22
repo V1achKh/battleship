@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Фарватер — морская дуэль</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <strong><span class="logo">≋</span> ФАРВАТЕР</strong>
+  <button id="rules">Как играть</button>
+</header>
+<main>
+  <section id="lobby">
+    <div>
+      <small>ТАКТИЧЕСКАЯ ИГРА &nbsp; / &nbsp; 1 × 1</small>
+      <h1>Морская<br>дуэль<span>.</span></h1>
+      <p>Создайте комнату для друга или введите код приглашения.</p>
+      <button class="primary" id="create">Создать комнату <b>↗</b></button>
+      <form id="join">
+        <input placeholder="Код комнаты" aria-label="Код комнаты" maxlength="6" minlength="6" required autocomplete="off">
+        <button>Войти</button>
+      </form>
+    </div>
+    <canvas width="1120" height="1120" aria-hidden="true"></canvas>
+  </section>
+  <section id="game" hidden>
+    <div class="bar"><button id="copy"></button><button id="leave">Выйти</button></div>
+    <h2 id="status"></h2>
+    <div class="boards">
+      <article><h3>Мой флот <span id="ours"></span></h3><div id="own"></div></article>
+      <article><h3>Поле соперника <span id="theirs"></span></h3><div id="enemy"></div></article>
+    </div>
+    <p>• &nbsp;Промах　　 <em>×</em> &nbsp;Попадание　　 <em>■</em> &nbsp;Потоплен</p>
+  </section>
+  <p id="notice" role="status"></p>
+</main>
+<dialog>
+  <h2>Как играть</h2>
+  <p>Создайте комнату и нажмите на её код, чтобы скопировать его для друга. У каждого игрока 10 кораблей, расставленных автоматически.</p>
+  <p>Создатель стреляет первым. Выбирайте клетки на поле соперника. Попадание даёт ещё один выстрел, после промаха ход переходит сопернику.</p>
+  <p>Побеждает тот, кто первым потопит весь флот противника.</p>
+  <form method="dialog"><button class="primary">Понятно</button></form>
+</dialog>
+</body>
+</html>
