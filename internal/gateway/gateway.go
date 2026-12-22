@@ -16,7 +16,7 @@ import (
 
 const (
 	readTimeout  = 60 * time.Second
-	pingInterval = 25 * time.Second
+	pingInterval = time.Second
 	writeTimeout = 5 * time.Second
 )
 
@@ -43,6 +43,8 @@ type peer struct {
 	// The read loop owns the authenticated room and token.
 	room  *room
 	token string
+	// Protected by the room mutex, just like publication to this peer.
+	lastVersion int
 }
 
 // New returns the web server handler. Static files are served from staticDir.
@@ -86,7 +88,11 @@ func (g *gateway) serveWebSocket(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	conn.SetPongHandler(func(string) error {
-		return conn.SetReadDeadline(time.Now().Add(readTimeout))
+		if err := conn.SetReadDeadline(time.Now().Add(readTimeout)); err != nil {
+			return err
+		}
+		g.syncState(p)
+		return nil
 	})
 	for {
 		kind, data, err := conn.ReadMessage()
@@ -143,7 +149,7 @@ func (g *gateway) attach(p *peer, cmd protocol.Command) {
 			return
 		}
 		r.attach(p, result.Player, cmd.Token)
-		p.send(protocol.Event{Type: "state", State: state})
+		p.sendState(state, "")
 		return
 	}
 
@@ -188,7 +194,27 @@ func (g *gateway) create(p *peer) {
 		}
 	}
 	r.attach(p, result.Player, result.Token)
-	p.send(protocol.Event{Type: "state", State: state, Token: result.Token})
+	p.sendState(state, result.Token)
+}
+
+// A pong also checks for state changes missed by immediate broadcasts.
+func (g *gateway) syncState(p *peer) {
+	r := p.room
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	current, failure := g.game.request(http.MethodGet, "/rooms/"+r.code+"/state", p.token, nil)
+	if failure != nil {
+		if failure.Error == "unauthorized" || failure.Error == "room_not_found" {
+			p.send(failure)
+		}
+		return
+	}
+	if state, ok := playerState(current, r.code, r.clients[p]); ok && state.Version > p.lastVersion {
+		p.sendState(state, "")
+	}
 }
 
 func (g *gateway) shoot(p *peer, cmd protocol.Command) {
@@ -211,7 +237,7 @@ func (g *gateway) shoot(p *peer, cmd protocol.Command) {
 			current, failure := g.game.request(http.MethodGet, "/rooms/"+r.code+"/state", p.token, nil)
 			if failure == nil {
 				if state, ok := playerState(current, r.code, r.clients[p]); ok {
-					p.send(protocol.Event{Type: "state", State: state})
+					p.sendState(state, "")
 				}
 			}
 		}
@@ -273,11 +299,11 @@ func (r *room) publish(result protocol.Result, recipient *peer, token string) {
 		if !ok {
 			continue
 		}
-		event := protocol.Event{Type: "state", State: state}
+		playerToken := ""
 		if p == recipient {
-			event.Token = token
+			playerToken = token
 		}
-		p.send(event)
+		p.sendState(state, playerToken)
 	}
 }
 
@@ -302,6 +328,11 @@ func validCode(code string) bool {
 		}
 	}
 	return true
+}
+
+func (p *peer) sendState(state protocol.State, token string) {
+	p.lastVersion = state.Version
+	p.send(protocol.Event{Type: "state", State: state, Token: token})
 }
 
 func (p *peer) send(msg any) {
